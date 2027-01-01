@@ -69,6 +69,48 @@ export interface AdminOverviewDTO {
   totalReceipts: number;
 }
 
+export type RiskReportStatus = "OPEN" | "REVIEWED" | "DISMISSED";
+
+export interface RiskReportDTO {
+  id: string;
+  paymentId: string;
+  category: string;
+  details: string | null;
+  status: RiskReportStatus;
+  createdAt: string;
+  payment: {
+    id: string;
+    orderId: string;
+    merchantName: string;
+    merchantId: string | null;
+    amount: string;
+    currency: string;
+    status: string;
+    createdAt: string;
+  };
+}
+
+export type RiskReportReviewDTO = Pick<
+  RiskReportDTO,
+  "id" | "paymentId" | "category" | "details" | "status" | "createdAt"
+>;
+
+export interface MerchantRiskProfileDTO {
+  merchant: { id: string; businessName: string; status: AccountStatus; createdAt: string };
+  riskProfile: {
+    score: number | null;
+    level: string;
+    totalPayments: number;
+    verifiedPayments: number;
+    rejectedPayments: number;
+    openReports: number;
+    totalReports: number;
+    rejectionPenalty: number;
+    reportPenalty: number;
+    scoreMeaning: string;
+  };
+}
+
 async function apiFetch<T>(path: string, init: RequestInit = {}, auth = false): Promise<T> {
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && init.body) {
@@ -116,6 +158,12 @@ export async function adminLogin(email: string, password: string) {
   }
   setAdminToken(res.token);
   return res;
+}
+
+export async function getAdminMe() {
+  return apiFetch<{
+    user: { id: string; email: string; role: string; merchantId: string | null };
+  }>("/api/auth/me", {}, true);
 }
 
 export async function getAdminOverview() {
@@ -168,6 +216,30 @@ export async function createMerchantAccount(payload: {
   return apiFetch<{ merchant: MerchantDTO; issuedPassword: string }>(
     "/api/admin/merchants",
     { method: "POST", body: JSON.stringify(payload) },
+    true
+  );
+}
+
+export async function listRiskReports(status: RiskReportStatus = "OPEN") {
+  return apiFetch<{ reports: RiskReportDTO[] }>(
+    `/api/admin/risk-reports?status=${encodeURIComponent(status)}`,
+    {},
+    true
+  );
+}
+
+export async function updateRiskReport(id: string, status: Exclude<RiskReportStatus, "OPEN">) {
+  return apiFetch<{ report: RiskReportReviewDTO }>(
+    `/api/admin/risk-reports/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify({ status }) },
+    true
+  );
+}
+
+export async function getMerchantRiskProfile(id: string) {
+  return apiFetch<MerchantRiskProfileDTO>(
+    `/api/admin/merchants/${encodeURIComponent(id)}/risk-profile`,
+    {},
     true
   );
 }
