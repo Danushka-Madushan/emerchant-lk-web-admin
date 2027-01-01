@@ -1,20 +1,26 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Check, Copy, LogOut, Plus, RefreshCw, X } from "lucide-react";
+import { Check, Copy, LogOut, Plus, RefreshCw, ShieldAlert, X } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import {
   approveApplication,
   clearAdminToken,
   createMerchantAccount,
+  getAdminMe,
   getAdminOverview,
+  getMerchantRiskProfile,
   getAdminToken,
   listApplications,
   listMerchants,
+  listRiskReports,
   rejectApplication,
+  updateRiskReport,
   updateMerchant,
   type AdminOverviewDTO,
+  type MerchantRiskProfileDTO,
   type MerchantApplicationDTO,
   type MerchantDTO,
   type MerchantPlan,
+  type RiskReportDTO,
 } from "../lib/api";
 
 export function AdminDashboardPage() {
@@ -22,6 +28,9 @@ export function AdminDashboardPage() {
   const [overview, setOverview] = useState<AdminOverviewDTO | null>(null);
   const [applications, setApplications] = useState<MerchantApplicationDTO[]>([]);
   const [merchants, setMerchants] = useState<MerchantDTO[]>([]);
+  const [riskReports, setRiskReports] = useState<RiskReportDTO[]>([]);
+  const [riskProfile, setRiskProfile] = useState<MerchantRiskProfileDTO | null>(null);
+  const [riskProfileLoadingId, setRiskProfileLoadingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [issuedCreds, setIssuedCreds] = useState<{ email: string; password: string } | null>(null);
@@ -44,14 +53,22 @@ export function AdminDashboardPage() {
     setLoading(true);
     setError(null);
     try {
-      const [ov, apps, merch] = await Promise.all([
+      const [identity, ov, apps, merch, reports] = await Promise.all([
+        getAdminMe(),
         getAdminOverview(),
         listApplications(),
         listMerchants(),
+        listRiskReports("OPEN"),
       ]);
+      if (identity.user.role !== "ADMIN") {
+        clearAdminToken();
+        navigate("/admin/login", { replace: true });
+        return;
+      }
       setOverview(ov.overview);
       setApplications(apps.applications);
       setMerchants(merch.merchants);
+      setRiskReports(reports.reports);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to load admin data.";
       if (msg.toLowerCase().includes("token") || msg.toLowerCase().includes("auth")) {
@@ -96,6 +113,27 @@ export function AdminDashboardPage() {
       await loadAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update merchant.");
+    }
+  }
+
+  async function handleRiskReportUpdate(id: string, status: "REVIEWED" | "DISMISSED") {
+    try {
+      await updateRiskReport(id, status);
+      await loadAll();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update the risk report.");
+    }
+  }
+
+  async function handleViewRiskProfile(merchantId: string) {
+    setRiskProfileLoadingId(merchantId);
+    setRiskProfile(null);
+    try {
+      setRiskProfile(await getMerchantRiskProfile(merchantId));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to load the merchant risk profile.");
+    } finally {
+      setRiskProfileLoadingId(null);
     }
   }
 
@@ -221,6 +259,64 @@ export function AdminDashboardPage() {
           </div>
         )}
 
+        {riskProfile && (
+          <section className="rounded-2xl border border-[#DCE5F2] bg-white p-5 shadow-xs">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#697386]">Merchant risk profile</p>
+                <h2 className="mt-1 text-base font-semibold">{riskProfile.merchant.businessName}</h2>
+              </div>
+              <button onClick={() => setRiskProfile(null)} className="rounded-lg border border-[#DCE5F2] px-3 py-1.5 text-xs font-semibold text-[#425466]">Close</button>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {[
+                { label: "Review level", value: riskProfile.riskProfile.level },
+                { label: "Indicator score", value: riskProfile.riskProfile.score ?? "—" },
+                { label: "Payments", value: riskProfile.riskProfile.totalPayments },
+                { label: "Open reports", value: riskProfile.riskProfile.openReports },
+              ].map((item) => (
+                <div key={item.label} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3">
+                  <p className="text-xs text-[#697386]">{item.label}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{item.value}</p>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs leading-5 text-[#697386]">{riskProfile.riskProfile.scoreMeaning}</p>
+          </section>
+        )}
+
+        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-base font-semibold"><ShieldAlert className="h-4 w-4 text-[#D97706]" /> Buyer Risk Reports</h2>
+            <span className="rounded-full bg-[#FFFBEB] px-2.5 py-1 text-xs font-semibold text-[#B45309]">{riskReports.length} open</span>
+          </div>
+          {riskReports.length === 0 ? (
+            <p className="mt-3 text-sm text-[#697386]">No open buyer reports.</p>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {riskReports.map((report) => (
+                <div key={report.id} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">{report.category.replaceAll("_", " ")}</span>
+                        <span className="rounded-full border border-[#E2E8F0] bg-white px-2 py-0.5 text-xs text-[#425466]">{report.payment.status}</span>
+                      </div>
+                      <p className="mt-1 text-xs text-[#425466]">{report.payment.merchantName} · Order {report.payment.orderId} · {report.payment.currency} {report.payment.amount}</p>
+                      {report.details && <p className="mt-2 whitespace-pre-wrap text-sm text-[#425466]">{report.details}</p>}
+                      <p className="mt-2 text-[11px] text-[#697386]">Submitted {new Date(report.createdAt).toLocaleString()}</p>
+                    </div>
+                    <div className="flex shrink-0 gap-2">
+                      <button onClick={() => void handleRiskReportUpdate(report.id, "REVIEWED")} className="h-9 rounded-lg bg-[#2563EB] px-3 text-xs font-semibold text-white">Mark reviewed</button>
+                      <button onClick={() => void handleRiskReportUpdate(report.id, "DISMISSED")} className="h-9 rounded-lg border border-[#DCE5F2] bg-white px-3 text-xs font-semibold text-[#425466]">Dismiss</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
         <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-xs">
           <h2 className="text-base font-semibold">Merchant Applications</h2>
           {applications.length === 0 ? (
@@ -314,12 +410,21 @@ export function AdminDashboardPage() {
                         </span>
                       </td>
                       <td className="py-3 text-right">
-                        <button
-                          onClick={() => void handleToggleStatus(m)}
-                          className="h-9 rounded-lg border border-[#DCE5F2] px-3 text-xs font-semibold text-[#425466] hover:bg-[#F8FAFC]"
-                        >
-                          {m.status === "ACTIVE" ? "Suspend" : "Activate"}
-                        </button>
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => void handleViewRiskProfile(m.id)}
+                            disabled={riskProfileLoadingId === m.id}
+                            className="h-9 rounded-lg border border-[#DCE5F2] px-3 text-xs font-semibold text-[#425466] hover:bg-[#F8FAFC] disabled:opacity-60"
+                          >
+                            {riskProfileLoadingId === m.id ? "Loading..." : "View risk"}
+                          </button>
+                          <button
+                            onClick={() => void handleToggleStatus(m)}
+                            className="h-9 rounded-lg border border-[#DCE5F2] px-3 text-xs font-semibold text-[#425466] hover:bg-[#F8FAFC]"
+                          >
+                            {m.status === "ACTIVE" ? "Suspend" : "Activate"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
