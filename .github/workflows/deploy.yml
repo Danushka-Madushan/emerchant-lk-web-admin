@@ -38,6 +38,9 @@ jobs:
       - name: Build SPA
         run: pnpm build
 
+      - name: Add custom domain to Pages artifact
+        run: printf '%s\n' 'emerchantlk.app' > dist/CNAME
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
