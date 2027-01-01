@@ -1,9 +1,11 @@
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL || "http://localhost:8787"
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? "https://api.emerchantlk.app" : "http://localhost:8787")
 ).replace(/\/+$/, "");
 
 export const WEB_CLIENT_URL = (
-  import.meta.env.VITE_WEB_CLIENT_URL || "http://localhost:5174"
+  import.meta.env.VITE_WEB_CLIENT_URL ||
+  (import.meta.env.PROD ? "https://portal.emerchantlk.app" : "http://localhost:5174")
 ).replace(/\/+$/, "");
 
 const TOKEN_KEY = "emerchant_admin_token";
