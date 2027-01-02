@@ -1,11 +1,12 @@
+const VITE_ENV = import.meta.env ?? {};
 const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.PROD ? "https://api.emerchantlk.app" : "http://localhost:8787")
+  VITE_ENV.VITE_API_BASE_URL ||
+  (VITE_ENV.PROD ? "https://api.emerchantlk.app" : "http://localhost:8787")
 ).replace(/\/+$/, "");
 
 export const WEB_CLIENT_URL = (
-  import.meta.env.VITE_WEB_CLIENT_URL ||
-  (import.meta.env.PROD ? "https://portal.emerchantlk.app" : "http://localhost:5174")
+  VITE_ENV.VITE_WEB_CLIENT_URL ||
+  (VITE_ENV.PROD ? "https://portal.emerchantlk.app" : "http://localhost:5174")
 ).replace(/\/+$/, "");
 
 const TOKEN_KEY = "emerchant_admin_token";
